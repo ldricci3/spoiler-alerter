@@ -1,0 +1,21 @@
+{
+  "name": "spoiler-alerter",
+  "version": "1.0.0",
+  "description": "A Chrome extension that protects you from TV show and movie spoilers while browsing the web.",
+  "main": "index.js",
+  "scripts": {
+    "test": "jest",
+    "test:node": "node --test tests/scanner.node.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ldricci3/spoiler-alerter.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/ldricci3/spoiler-alerter/issues"
+  },
+  "homepage": "https://github.com/ldricci3/spoiler-alerter#readme"
+}

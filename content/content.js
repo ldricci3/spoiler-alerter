@@ -1,33 +1,22 @@
 // ── Spoiler Alerter — Content Script ──
+// Uses core/scanner.js (loaded first via manifest.json content_scripts)
 
 (function () {
   'use strict';
 
-  const PROCESSED_ATTR = 'data-spoiler-alerter';
-  const MIN_TEXT_LENGTH = 20;
-  const SCAN_DEBOUNCE_MS = 300;
+  var SA = window.SpoilerAlerter;
 
-  let shows = [];
-  let enabled = true;
-  let blockedCount = 0;
-  let scanTimer = null;
+  var PROCESSED_ATTR = 'data-spoiler-alerter';
+  var SCAN_DEBOUNCE_MS = 300;
 
-  // ── Elements to skip ──
-  const SKIP_TAGS = new Set([
-    'SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'CANVAS', 'VIDEO', 'AUDIO',
-    'IMG', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'CODE', 'PRE',
-  ]);
-
-  // ── Tags that are good blur boundaries ──
-  const BLOCK_PARENTS = new Set([
-    'P', 'LI', 'ARTICLE', 'BLOCKQUOTE', 'DIV', 'SECTION',
-    'TD', 'TH', 'FIGCAPTION', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
-    'SPAN', 'A',
-  ]);
+  var shows = [];
+  var enabled = true;
+  var blockedCount = 0;
+  var scanTimer = null;
 
   // ── Init ──
   async function init() {
-    const data = await chrome.storage.sync.get({ shows: [], enabled: true });
+    var data = await chrome.storage.sync.get({ shows: [], enabled: true });
     shows = data.shows;
     enabled = data.enabled;
 
@@ -40,90 +29,32 @@
     listenForStorageChanges();
   }
 
-  // ── Build keyword regex ──
-  function buildRegex() {
-    if (shows.length === 0) return null;
-
-    const escaped = shows.map(s =>
-      s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    );
-
-    // Match whole words / phrases (word boundaries)
-    return new RegExp(`\\b(${escaped.join('|')})\\b`, 'i');
-  }
-
-  // ── Find the best parent element to blur ──
-  function findBlurTarget(textNode) {
-    let el = textNode.parentElement;
-    if (!el) return null;
-
-    // Walk up to find a semantically meaningful container
-    // but don't go too far (max 5 levels)
-    let candidate = el;
-    let depth = 0;
-
-    while (el && depth < 5) {
-      if (BLOCK_PARENTS.has(el.tagName)) {
-        candidate = el;
-
-        // For inline elements (SPAN, A), keep going up to find a block parent
-        if (el.tagName === 'SPAN' || el.tagName === 'A') {
-          el = el.parentElement;
-          depth++;
-          continue;
-        }
-
-        break;
-      }
-      el = el.parentElement;
-      depth++;
-    }
-
-    // Don't blur if the element is too small or is the body
-    if (!candidate || candidate === document.body || candidate === document.documentElement) {
-      return null;
-    }
-
-    const text = candidate.textContent || '';
-    if (text.trim().length < MIN_TEXT_LENGTH) {
-      return null;
-    }
-
-    return candidate;
-  }
-
   // ── Scan the page for spoilers ──
   function scanPage() {
     if (!enabled || shows.length === 0) return;
 
-    const regex = buildRegex();
+    var regex = SA.buildShowRegex(shows);
     if (!regex) return;
 
-    const walker = document.createTreeWalker(
+    var walker = document.createTreeWalker(
       document.body,
       NodeFilter.SHOW_TEXT,
       {
-        acceptNode(node) {
-          // Skip if parent is in skip list
-          const parent = node.parentElement;
+        acceptNode: function (node) {
+          var parent = node.parentElement;
           if (!parent) return NodeFilter.FILTER_REJECT;
-          if (SKIP_TAGS.has(parent.tagName)) return NodeFilter.FILTER_REJECT;
-
-          // Skip already-processed or overlay elements
-          if (parent.closest(`[${PROCESSED_ATTR}]`)) return NodeFilter.FILTER_REJECT;
-          if (parent.closest('.spoiler-alerter-overlay')) return NodeFilter.FILTER_REJECT;
-
+          if (SA.shouldSkipElement(parent, PROCESSED_ATTR)) return NodeFilter.FILTER_REJECT;
           return NodeFilter.FILTER_ACCEPT;
         }
       }
     );
 
-    const matches = [];
-    let node;
+    var matches = [];
+    var node;
 
     while ((node = walker.nextNode())) {
-      if (regex.test(node.textContent)) {
-        const target = findBlurTarget(node);
+      if (SA.scanTextNode(node, regex)) {
+        var target = SA.findSemanticParent(node);
         if (target && !target.hasAttribute(PROCESSED_ATTR)) {
           matches.push(target);
           target.setAttribute(PROCESSED_ATTR, 'pending');
@@ -132,7 +63,7 @@
     }
 
     // Apply blur to matched elements
-    matches.forEach(el => {
+    matches.forEach(function (el) {
       if (el.getAttribute(PROCESSED_ATTR) === 'blurred') return;
       blurElement(el);
     });
@@ -145,12 +76,12 @@
     el.setAttribute(PROCESSED_ATTR, 'blurred');
 
     // Wrap in a container to handle positioning
-    const wrapper = document.createElement('div');
+    var wrapper = document.createElement('div');
     wrapper.className = 'spoiler-alerter-wrapper';
 
     // Copy the element's display style to maintain layout
-    const computed = getComputedStyle(el);
-    const display = computed.display;
+    var computed = getComputedStyle(el);
+    var display = computed.display;
 
     if (display === 'inline' || display === 'inline-block') {
       wrapper.style.display = 'inline-block';
@@ -166,20 +97,19 @@
     el.classList.add('spoiler-alerter-blurred');
 
     // Create overlay
-    const overlay = document.createElement('div');
+    var overlay = document.createElement('div');
     overlay.className = 'spoiler-alerter-overlay';
-    overlay.innerHTML = `
-      <div class="spoiler-alerter-overlay-content">
-        <span class="spoiler-alerter-icon">⚠️</span>
-        <span class="spoiler-alerter-text">Possible spoiler</span>
-        <button class="spoiler-alerter-reveal">Click to reveal</button>
-      </div>
-    `;
+    overlay.innerHTML =
+      '<div class="spoiler-alerter-overlay-content">' +
+        '<span class="spoiler-alerter-icon">⚠️</span>' +
+        '<span class="spoiler-alerter-text">Possible spoiler</span>' +
+        '<button class="spoiler-alerter-reveal">Click to reveal</button>' +
+      '</div>';
 
     wrapper.appendChild(overlay);
 
     // Click to reveal
-    overlay.addEventListener('click', (e) => {
+    overlay.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
       revealElement(wrapper, el, overlay);
@@ -194,7 +124,7 @@
     el.classList.add('spoiler-alerter-revealing');
     overlay.classList.add('spoiler-alerter-overlay-hiding');
 
-    setTimeout(() => {
+    setTimeout(function () {
       overlay.remove();
       el.setAttribute(PROCESSED_ATTR, 'revealed');
 
@@ -210,9 +140,9 @@
 
   // ── Remove all blurs (when disabled or shows cleared) ──
   function removeAllBlurs() {
-    document.querySelectorAll('.spoiler-alerter-wrapper').forEach(wrapper => {
-      const el = wrapper.querySelector(`[${PROCESSED_ATTR}]`);
-      const overlay = wrapper.querySelector('.spoiler-alerter-overlay');
+    document.querySelectorAll('.spoiler-alerter-wrapper').forEach(function (wrapper) {
+      var el = wrapper.querySelector('[' + PROCESSED_ATTR + ']');
+      var overlay = wrapper.querySelector('.spoiler-alerter-overlay');
 
       if (el) {
         el.classList.remove('spoiler-alerter-blurred', 'spoiler-alerter-revealing');
@@ -223,7 +153,7 @@
     });
 
     // Also clean up any elements that were processed but not wrapped
-    document.querySelectorAll(`[${PROCESSED_ATTR}]`).forEach(el => {
+    document.querySelectorAll('[' + PROCESSED_ATTR + ']').forEach(function (el) {
       el.classList.remove('spoiler-alerter-blurred', 'spoiler-alerter-revealing');
       el.removeAttribute(PROCESSED_ATTR);
     });
@@ -234,12 +164,14 @@
 
   // ── MutationObserver for dynamic content ──
   function observeMutations() {
-    const observer = new MutationObserver((mutations) => {
-      let hasNewNodes = false;
+    var observer = new MutationObserver(function (mutations) {
+      var hasNewNodes = false;
 
-      for (const mutation of mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var mutation = mutations[i];
         if (mutation.addedNodes.length > 0) {
-          for (const node of mutation.addedNodes) {
+          for (var j = 0; j < mutation.addedNodes.length; j++) {
+            var node = mutation.addedNodes[j];
             if (node.nodeType === Node.ELEMENT_NODE &&
                 !node.classList?.contains('spoiler-alerter-wrapper') &&
                 !node.classList?.contains('spoiler-alerter-overlay')) {
@@ -265,14 +197,14 @@
   // ── Debounced scan ──
   function debouncedScan() {
     if (scanTimer) clearTimeout(scanTimer);
-    scanTimer = setTimeout(() => {
+    scanTimer = setTimeout(function () {
       scanPage();
     }, SCAN_DEBOUNCE_MS);
   }
 
   // ── Listen for messages from popup ──
   function listenForMessages() {
-    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
       if (message.type === 'GET_BLOCKED_COUNT') {
         sendResponse({ count: blockedCount });
         return true;
@@ -282,7 +214,7 @@
 
   // ── Listen for storage changes ──
   function listenForStorageChanges() {
-    chrome.storage.onChanged.addListener((changes, area) => {
+    chrome.storage.onChanged.addListener(function (changes, area) {
       if (area !== 'sync') return;
 
       if (changes.shows) {
@@ -307,7 +239,7 @@
         type: 'UPDATE_BADGE',
         count: blockedCount,
       });
-    } catch {
+    } catch (e) {
       // Extension context may be invalidated
     }
   }
