@@ -1,0 +1,87 @@
+/* ── Spoiler Alerter — Content Styles ── */
+
+/* ── Wrapper ── */
+.spoiler-alerter-wrapper {
+  position: relative;
+  display: block;
+}
+
+/* ── Blurred Element ── */
+.spoiler-alerter-blurred {
+  filter: blur(8px) saturate(0.5);
+  user-select: none;
+  pointer-events: none;
+  transition: filter 0.3s ease;
+}
+
+.spoiler-alerter-revealing {
+  filter: blur(0px) saturate(1);
+  user-select: auto;
+  pointer-events: auto;
+}
+
+/* ── Overlay ── */
+.spoiler-alerter-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 15, 20, 0.35);
+  border-radius: 8px;
+  cursor: pointer;
+  z-index: 10000;
+  transition: opacity 0.3s ease;
+  min-height: 32px;
+}
+
+.spoiler-alerter-overlay-hiding {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.spoiler-alerter-overlay-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: rgba(15, 15, 20, 0.85);
+  border: 1px solid rgba(167, 139, 250, 0.25);
+  border-radius: 20px;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  max-width: 90%;
+}
+
+.spoiler-alerter-icon {
+  font-size: 14px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.spoiler-alerter-text {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e0e0e8;
+  white-space: nowrap;
+}
+
+.spoiler-alerter-reveal {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: #a78bfa;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.spoiler-alerter-reveal:hover {
+  background: rgba(167, 139, 250, 0.15);
+}
